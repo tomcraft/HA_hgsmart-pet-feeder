@@ -33,7 +33,8 @@
       "unknown": "Unexpected error occurred"
     },
     "abort": {
-      "already_configured": "Account is already configured"
+      "already_configured": "Account is already configured",
+      "reauth_successful": "HGSmart account reauthenticated"
     }
   },
   "options": {
@@ -48,11 +49,220 @@
       }
     }
   },
+  "entity": {
+    "binary_sensor": {
+      "online": {
+        "name": "Online"
+      },
+      "battery_backup": {
+        "name": "Battery Backup"
+      },
+      "battery_charging": {
+        "name": "Battery Charging"
+      },
+      "lid": {
+        "name": "Lid"
+      },
+      "low_food": {
+        "name": "Low Food"
+      }
+    },
+    "button": {
+      "feed": {
+        "name": "Feed"
+      },
+      "reset_desiccant": {
+        "name": "Reset Desiccant"
+      },
+      "open_lid": {
+        "name": "Open Lid"
+      },
+      "close_lid": {
+        "name": "Close Lid"
+      }
+    },
+    "number": {
+      "manual_feed_portions": {
+        "name": "Manual Feed Portions"
+      },
+      "set_food_remaining": {
+        "name": "Set Food Remaining"
+      },
+      "schedule_portions": {
+        "name": "Schedule {slot} Portions"
+      },
+      "grams_per_portion": {
+        "name": "Grams per Portion"
+      },
+      "lid_close_delay": {
+        "name": "Lid Close Delay"
+      }
+    },
+    "select": {
+      "meal_call": {
+        "name": "Meal Call"
+      },
+      "meal_call_sound": {
+        "name": "Meal Call Sound"
+      },
+      "lid_mode": {
+        "name": "Lid Mode"
+      },
+      "lid_close_speed": {
+        "name": "Lid Close Speed"
+      }
+    },
+    "sensor": {
+      "food_remaining": {
+        "name": "Food Remaining"
+      },
+      "desiccant_expiry": {
+        "name": "Desiccant Expiry"
+      },
+      "battery_level": {
+        "name": "Battery"
+      },
+      "eating_count": {
+        "name": "Eating Count"
+      },
+      "left_eating_count": {
+        "name": "Left Bowl Eating Count"
+      },
+      "right_eating_count": {
+        "name": "Right Bowl Eating Count"
+      },
+      "eating_duration": {
+        "name": "Eating Duration"
+      },
+      "left_eating_duration": {
+        "name": "Left Bowl Eating Duration"
+      },
+      "right_eating_duration": {
+        "name": "Right Bowl Eating Duration"
+      },
+      "last_meal_duration": {
+        "name": "Last Meal Duration",
+        "state_attributes": {
+          "rfid_tag": {
+            "name": "RFID tag"
+          }
+        }
+      },
+      "last_scheduled_feed": {
+        "name": "Last Scheduled Feed",
+        "state_attributes": {
+          "portions": {
+            "name": "Portions"
+          },
+          "schedule": {
+            "name": "Schedule slot"
+          }
+        }
+      },
+      "last_manual_feed": {
+        "name": "Last Manual Feed",
+        "state_attributes": {
+          "portions": {
+            "name": "Portions"
+          },
+          "source": {
+            "name": "Source"
+          }
+        }
+      },
+      "next_scheduled_feed": {
+        "name": "Next Scheduled Feed"
+      },
+      "today_events": {
+        "name": "Today's Events",
+        "state_attributes": {
+          "events": {
+            "name": "Events"
+          },
+          "last_event_time": {
+            "name": "Last event time"
+          },
+          "last_event_desc": {
+            "name": "Last event description"
+          },
+          "last_event_code": {
+            "name": "Last event code"
+          }
+        }
+      },
+      "today_portions": {
+        "name": "Today's Dispensed Portions",
+        "state_attributes": {
+          "scheduled_portions": {
+            "name": "Scheduled portions"
+          },
+          "manual_portions": {
+            "name": "Manual portions"
+          },
+          "feed_count": {
+            "name": "Number of feeds"
+          },
+          "last_feed_time": {
+            "name": "Last feed time"
+          },
+          "last_feed_portions": {
+            "name": "Last feed portions"
+          }
+        }
+      },
+      "today_food_dispensed": {
+        "name": "Today's Food Dispensed"
+      }
+    },
+    "switch": {
+      "button_lockout": {
+        "name": "Button Lockout",
+        "state_attributes": {
+          "attribute_key": {
+            "name": "Attribute key"
+          },
+          "raw_value": {
+            "name": "Raw value"
+          }
+        }
+      },
+      "schedule_enabled": {
+        "name": "Schedule {slot} Enabled",
+        "state_attributes": {
+          "days": {
+            "name": "Days"
+          }
+        }
+      }
+    },
+    "time": {
+      "schedule_time": {
+        "name": "Schedule {slot} Time"
+      }
+    }
+  },
+  "selector": {
+    "weekdays": {
+      "options": {
+        "mon": "Monday",
+        "tue": "Tuesday",
+        "wed": "Wednesday",
+        "thu": "Thursday",
+        "fri": "Friday",
+        "sat": "Saturday",
+        "sun": "Sunday"
+      }
+    }
+  },
   "services": {
     "feed": {
       "name": "Feed",
       "description": "Trigger feeding with a specific number of portions.",
       "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The pet feeder device."
+        },
         "portions": {
           "name": "Portions",
           "description": "Number of portions to dispense (1-9)."
@@ -79,8 +289,12 @@
     },
     "upload_sound": {
       "name": "Upload meal-call sound",
-      "description": "Convert an audio file and install it as the feeder's custom meal-call sound. Only supported on the S30D.",
+      "description": "Convert an audio file and install it as the feeder's custom meal-call sound. Only supported on the S30D. Home Assistant and the feeder must be on the same local network.",
       "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The pet feeder device."
+        },
         "media": {
           "name": "Audio file",
           "description": "Audio from a Home Assistant media source."
@@ -97,13 +311,127 @@
     },
     "mute_meal_call": {
       "name": "Disable meal-call sound",
-      "description": "Install the shortest valid zero-volume sound so scheduled meals remain silent. Only supported on the S30D.",
+      "description": "Install the shortest valid zero-volume sound so scheduled meals remain silent. Only supported on the S30D. Home Assistant and the feeder must be on the same local network.",
       "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The pet feeder device."
+        },
         "host": {
           "name": "Host",
           "description": "Optional local feeder IP address or host:port; port 3333 is used by default."
         }
       }
+    }
+  },
+  "exceptions": {
+    "api_no_devices": {
+      "message": "No devices found or API error"
+    },
+    "api_no_usable_devices": {
+      "message": "No usable devices found"
+    },
+    "api_unavailable": {
+      "message": "HGSmart API unavailable: {detail}"
+    },
+    "audio_activation_failed": {
+      "message": "Sound transferred, but activation failed on {device_id}"
+    },
+    "audio_error": {
+      "message": "Audio error: {detail}"
+    },
+    "audio_feeder_unavailable": {
+      "message": "Device {device_id} is not an available HGSmart feeder"
+    },
+    "audio_missing_component": {
+      "message": "Home Assistant could not load {component}"
+    },
+    "audio_missing_media": {
+      "message": "Select an audio file from Home Assistant media"
+    },
+    "audio_missing_media_id": {
+      "message": "The selected media has no media_content_id"
+    },
+    "audio_model_unsupported": {
+      "message": "Custom meal-call sounds are only supported on the S30D, not {model}"
+    },
+    "audio_no_address": {
+      "message": "The feeder did not publish its local IP address. Enter it in the Host field (for example 192.168.1.42)."
+    },
+    "audio_no_feeder": {
+      "message": "No HGSmart feeder was selected"
+    },
+    "audio_prepare_failed": {
+      "message": "Could not prepare device {device_id} for the sound"
+    },
+    "audio_rejected": {
+      "message": "HGSmart rejected the sound for device {device_id}"
+    },
+    "audio_transfer_start_failed": {
+      "message": "Could not open the local audio transfer on {device_id}"
+    },
+    "audio_unresolved_media": {
+      "message": "Home Assistant could not resolve the selected media"
+    },
+    "button_lockout_failed": {
+      "message": "Failed to set button lockout on device"
+    },
+    "desiccant_reset_failed": {
+      "message": "Failed to reset desiccant timer"
+    },
+    "device_data_unavailable": {
+      "message": "Device data not available"
+    },
+    "device_not_loaded": {
+      "message": "Device {device_id} is not loaded"
+    },
+    "feed_failed": {
+      "message": "Failed to send feed command to device {device_id}"
+    },
+    "feed_no_devices": {
+      "message": "No devices specified in target"
+    },
+    "food_remaining_failed": {
+      "message": "Failed to update food remaining percentage"
+    },
+    "invalid_portions": {
+      "message": "Invalid portions {portions}: must be between {minimum} and {maximum}"
+    },
+    "lid_close_failed": {
+      "message": "Failed to close lid on device"
+    },
+    "lid_delay_failed": {
+      "message": "Failed to set lid close delay on device"
+    },
+    "lid_mode_failed": {
+      "message": "Failed to set lid mode on device"
+    },
+    "lid_open_failed": {
+      "message": "Failed to open lid on device"
+    },
+    "lid_speed_failed": {
+      "message": "Failed to set lid close speed on device"
+    },
+    "meal_call_failed": {
+      "message": "Failed to update meal call setting on device"
+    },
+    "meal_call_sound_failed": {
+      "message": "Failed to set meal call sound on device"
+    },
+    "no_feeder_selected": {
+      "message": "None of the selected devices are HGSmart feeders"
+    },
+    "reauth_required": {
+      "message": "Authentication failed. Please sign in to HGSmart again."
+    },
+    "schedule_missing": {
+      "message": "{name} has no schedule {slot_number}"
+    },
+    "schedule_weekdays_unsupported": {
+      "message": "Schedule {slot_number} does not support weekly schedules"
+    },
+    "schedule_write_failed": {
+      "message": "Failed to update schedule {slot_number} on {name}"
     }
   }
 }

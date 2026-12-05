@@ -1,14 +1,456 @@
 {
+  "config": {
+    "step": {
+      "user": {
+        "title": "Distributeur de croquettes HGSmart",
+        "description": "Saisissez les identifiants de votre compte HGSmart et choisissez les paramètres généraux.",
+        "data": {
+          "username": "Adresse e-mail",
+          "password": "Mot de passe",
+          "update_interval": "Intervalle de mise à jour (minutes)"
+        }
+      },
+      "rooms": {
+        "title": "Attribuer des pièces",
+        "description": "Sélectionnez une pièce pour chaque appareil détecté."
+      },
+      "unsupported_models": {
+        "title": "Modèles non testés",
+        "description": "Les appareils suivants n’ont pas été testés avec cette intégration.\n\n{devices}\n\nIls seront ajoutés comme distributeurs génériques. Certaines entités peuvent manquer ou ne pas fonctionner. Partagez vos résultats sur GitHub. Validez pour continuer."
+      },
+      "reauth_confirm": {
+        "title": "Réauthentifier le compte HGSmart",
+        "description": "Saisissez à nouveau le mot de passe de {username}.",
+        "data": {
+          "password": "Mot de passe"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossible de se connecter à l’API HGSmart",
+      "invalid_auth": "Adresse e-mail ou mot de passe incorrect",
+      "no_devices": "Aucun appareil trouvé sur ce compte",
+      "unknown": "Une erreur inattendue s’est produite"
+    },
+    "abort": {
+      "already_configured": "Ce compte est déjà configuré",
+      "reauth_successful": "Le compte HGSmart a été réauthentifié"
+    }
+  },
   "options": {
     "step": {
       "init": {
         "title": "Paramètres HGSmart",
-        "description": "La compensation vérifie le décalage UTC de Home Assistant toutes les cinq minutes et au démarrage, puis ajuste les programmations de la gamelle lorsqu’il change. À l’activation, les horaires actuels servent de référence : les décalages déjà survenus ne sont pas corrigés.",
+        "description": "La compensation vérifie le décalage UTC de Home Assistant toutes les cinq minutes et au démarrage, puis ajuste la programmation du distributeur lorsque ce décalage change. À l’activation, les horaires actuels servent de référence. Les décalages déjà survenus ne sont pas corrigés.",
         "data": {
           "update_interval": "Intervalle de mise à jour (minutes)",
           "compensate_timezone_offset": "Compenser automatiquement les changements d’heure"
         }
       }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "online": {
+        "name": "Connexion"
+      },
+      "battery_backup": {
+        "name": "Batterie de secours"
+      },
+      "battery_charging": {
+        "name": "Recharge de la batterie"
+      },
+      "lid": {
+        "name": "Couvercle"
+      },
+      "low_food": {
+        "name": "Niveau de croquettes bas"
+      }
+    },
+    "button": {
+      "feed": {
+        "name": "Distribuer des croquettes"
+      },
+      "reset_desiccant": {
+        "name": "Réinitialiser le délai du déshydratant"
+      },
+      "open_lid": {
+        "name": "Ouvrir le couvercle"
+      },
+      "close_lid": {
+        "name": "Fermer le couvercle"
+      }
+    },
+    "number": {
+      "manual_feed_portions": {
+        "name": "Portions de la distribution manuelle"
+      },
+      "set_food_remaining": {
+        "name": "Régler le niveau de croquettes"
+      },
+      "schedule_portions": {
+        "name": "Créneau {slot} : portions"
+      },
+      "grams_per_portion": {
+        "name": "Grammes par portion"
+      },
+      "lid_close_delay": {
+        "name": "Délai de fermeture du couvercle"
+      }
+    },
+    "select": {
+      "meal_call": {
+        "name": "Appel au repas",
+        "state": {
+          "Mute": "Silencieux",
+          "1x": "1 fois",
+          "2x": "2 fois",
+          "3x": "3 fois"
+        }
+      },
+      "meal_call_sound": {
+        "name": "Son de l’appel au repas",
+        "state": {
+          "Default": "Par défaut",
+          "Custom Recording": "Enregistrement personnalisé"
+        }
+      },
+      "lid_mode": {
+        "name": "Mode du couvercle",
+        "state": {
+          "Recognition Mode": "Reconnaissance RFID",
+          "Always Open": "Toujours ouvert"
+        }
+      },
+      "lid_close_speed": {
+        "name": "Vitesse de fermeture du couvercle",
+        "state": {
+          "Fast": "Rapide",
+          "Normal": "Normale",
+          "Slow": "Lente"
+        }
+      }
+    },
+    "sensor": {
+      "food_remaining": {
+        "name": "Croquettes restantes"
+      },
+      "desiccant_expiry": {
+        "name": "Jours avant remplacement du déshydratant"
+      },
+      "battery_level": {
+        "name": "Batterie"
+      },
+      "eating_count": {
+        "name": "Nombre de repas"
+      },
+      "left_eating_count": {
+        "name": "Nombre de repas dans la gamelle gauche"
+      },
+      "right_eating_count": {
+        "name": "Nombre de repas dans la gamelle droite"
+      },
+      "eating_duration": {
+        "name": "Temps passé à manger"
+      },
+      "left_eating_duration": {
+        "name": "Temps passé à manger dans la gamelle gauche"
+      },
+      "right_eating_duration": {
+        "name": "Temps passé à manger dans la gamelle droite"
+      },
+      "last_meal_duration": {
+        "name": "Durée du dernier repas",
+        "state_attributes": {
+          "rfid_tag": {
+            "name": "Puce RFID"
+          }
+        }
+      },
+      "last_scheduled_feed": {
+        "name": "Dernière distribution programmée",
+        "state_attributes": {
+          "portions": {
+            "name": "Portions"
+          },
+          "schedule": {
+            "name": "Créneau"
+          }
+        }
+      },
+      "last_manual_feed": {
+        "name": "Dernière distribution manuelle",
+        "state_attributes": {
+          "portions": {
+            "name": "Portions"
+          },
+          "source": {
+            "name": "Origine"
+          }
+        }
+      },
+      "next_scheduled_feed": {
+        "name": "Prochaine distribution programmée"
+      },
+      "today_events": {
+        "name": "Événements du jour",
+        "state_attributes": {
+          "events": {
+            "name": "Événements"
+          },
+          "last_event_time": {
+            "name": "Heure du dernier événement"
+          },
+          "last_event_desc": {
+            "name": "Description du dernier événement"
+          },
+          "last_event_code": {
+            "name": "Code du dernier événement"
+          }
+        }
+      },
+      "today_portions": {
+        "name": "Portions distribuées aujourd’hui",
+        "state_attributes": {
+          "scheduled_portions": {
+            "name": "Portions programmées"
+          },
+          "manual_portions": {
+            "name": "Portions distribuées manuellement"
+          },
+          "feed_count": {
+            "name": "Nombre de distributions"
+          },
+          "last_feed_time": {
+            "name": "Heure de la dernière distribution"
+          },
+          "last_feed_portions": {
+            "name": "Portions de la dernière distribution"
+          }
+        }
+      },
+      "today_food_dispensed": {
+        "name": "Croquettes distribuées aujourd’hui"
+      }
+    },
+    "switch": {
+      "button_lockout": {
+        "name": "Verrouillage des boutons",
+        "state_attributes": {
+          "attribute_key": {
+            "name": "Clé de l’attribut"
+          },
+          "raw_value": {
+            "name": "Valeur brute"
+          }
+        }
+      },
+      "schedule_enabled": {
+        "name": "Créneau {slot} : activation",
+        "state_attributes": {
+          "days": {
+            "name": "Jours"
+          }
+        }
+      }
+    },
+    "time": {
+      "schedule_time": {
+        "name": "Créneau {slot} : heure"
+      }
+    }
+  },
+  "selector": {
+    "weekdays": {
+      "options": {
+        "mon": "Lundi",
+        "tue": "Mardi",
+        "wed": "Mercredi",
+        "thu": "Jeudi",
+        "fri": "Vendredi",
+        "sat": "Samedi",
+        "sun": "Dimanche"
+      }
+    }
+  },
+  "services": {
+    "feed": {
+      "name": "Distribuer des croquettes",
+      "description": "Distribue le nombre de portions indiqué.",
+      "fields": {
+        "device_id": {
+          "name": "Appareil",
+          "description": "Le distributeur de croquettes."
+        },
+        "portions": {
+          "name": "Portions",
+          "description": "Nombre de portions à distribuer (de 1 à 9)."
+        }
+      }
+    },
+    "set_schedule_days": {
+      "name": "Définir les jours de distribution",
+      "description": "Définit les jours de la semaine où un créneau est actif (SF35 uniquement).",
+      "fields": {
+        "device_id": {
+          "name": "Appareil",
+          "description": "Le distributeur de croquettes."
+        },
+        "slot": {
+          "name": "Créneau",
+          "description": "Numéro du créneau indiqué dans le nom des entités (de 1 à 10)."
+        },
+        "days": {
+          "name": "Jours",
+          "description": "Jours de la semaine où ce créneau est actif, en heure locale."
+        }
+      }
+    },
+    "upload_sound": {
+      "name": "Charger un son d’appel au repas",
+      "description": "Convertit un fichier audio et l’installe comme son d’appel au repas personnalisé. Disponible uniquement sur le S30D. Le distributeur et Home Assistant doivent être sur le même réseau local.",
+      "fields": {
+        "device_id": {
+          "name": "Appareil",
+          "description": "Le distributeur de croquettes."
+        },
+        "media": {
+          "name": "Fichier audio",
+          "description": "Son provenant d’une source multimédia de Home Assistant."
+        },
+        "volume": {
+          "name": "Volume",
+          "description": "Volume en pourcentage. À 100 %, le volume d’origine est conservé."
+        },
+        "host": {
+          "name": "Adresse locale",
+          "description": "Adresse IP locale ou hôte:port du distributeur. Ce champ est facultatif. Le port par défaut est 3333."
+        }
+      }
+    },
+    "mute_meal_call": {
+      "name": "Couper le son de l’appel au repas",
+      "description": "Installe un son silencieux pour les distributions programmées. Disponible uniquement sur le S30D. Le distributeur et Home Assistant doivent être sur le même réseau local.",
+      "fields": {
+        "device_id": {
+          "name": "Appareil",
+          "description": "Le distributeur de croquettes."
+        },
+        "host": {
+          "name": "Adresse locale",
+          "description": "Adresse IP locale ou hôte:port du distributeur. Ce champ est facultatif. Le port par défaut est 3333."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "api_no_devices": {
+      "message": "Aucun appareil trouvé ou erreur de l’API HGSmart"
+    },
+    "api_no_usable_devices": {
+      "message": "Aucun distributeur utilisable trouvé"
+    },
+    "api_unavailable": {
+      "message": "L’API HGSmart est indisponible : {detail}"
+    },
+    "audio_activation_failed": {
+      "message": "Le son a été transféré, mais son activation a échoué sur l’appareil {device_id}"
+    },
+    "audio_error": {
+      "message": "Erreur audio : {detail}"
+    },
+    "audio_feeder_unavailable": {
+      "message": "L’appareil {device_id} ne correspond pas à un distributeur HGSmart disponible"
+    },
+    "audio_missing_component": {
+      "message": "Home Assistant n’a pas pu charger {component}"
+    },
+    "audio_missing_media": {
+      "message": "Sélectionnez un fichier audio dans les médias de Home Assistant"
+    },
+    "audio_missing_media_id": {
+      "message": "Le média sélectionné n’a pas d’identifiant de contenu"
+    },
+    "audio_model_unsupported": {
+      "message": "Les sons d’appel au repas personnalisés sont réservés au S30D. Modèle sélectionné : {model}"
+    },
+    "audio_no_address": {
+      "message": "Le distributeur n’a pas communiqué son adresse IP locale. Saisissez-la dans le champ Adresse locale (par exemple 192.168.1.42)."
+    },
+    "audio_no_feeder": {
+      "message": "Aucun distributeur HGSmart n’a été sélectionné"
+    },
+    "audio_prepare_failed": {
+      "message": "Impossible de préparer l’appareil {device_id} à recevoir le son"
+    },
+    "audio_rejected": {
+      "message": "HGSmart a refusé le son pour l’appareil {device_id}"
+    },
+    "audio_transfer_start_failed": {
+      "message": "Impossible de démarrer le transfert audio local sur l’appareil {device_id}"
+    },
+    "audio_unresolved_media": {
+      "message": "Home Assistant n’a pas pu trouver le média sélectionné"
+    },
+    "button_lockout_failed": {
+      "message": "Impossible de régler le verrouillage des boutons"
+    },
+    "desiccant_reset_failed": {
+      "message": "Impossible de réinitialiser le délai du déshydratant"
+    },
+    "device_data_unavailable": {
+      "message": "Les données de l’appareil sont indisponibles"
+    },
+    "device_not_loaded": {
+      "message": "L’appareil {device_id} n’est pas chargé"
+    },
+    "feed_failed": {
+      "message": "Impossible de lancer la distribution sur l’appareil {device_id}"
+    },
+    "feed_no_devices": {
+      "message": "Aucun appareil n’a été sélectionné"
+    },
+    "food_remaining_failed": {
+      "message": "Impossible de modifier le niveau de croquettes restantes"
+    },
+    "invalid_portions": {
+      "message": "Le nombre de portions ({portions}) doit être compris entre {minimum} et {maximum}"
+    },
+    "lid_close_failed": {
+      "message": "Impossible de fermer le couvercle"
+    },
+    "lid_delay_failed": {
+      "message": "Impossible de régler le délai de fermeture du couvercle"
+    },
+    "lid_mode_failed": {
+      "message": "Impossible de régler le mode du couvercle"
+    },
+    "lid_open_failed": {
+      "message": "Impossible d’ouvrir le couvercle"
+    },
+    "lid_speed_failed": {
+      "message": "Impossible de régler la vitesse de fermeture du couvercle"
+    },
+    "meal_call_failed": {
+      "message": "Impossible de modifier le réglage de l’appel au repas"
+    },
+    "meal_call_sound_failed": {
+      "message": "Impossible de modifier le son de l’appel au repas"
+    },
+    "no_feeder_selected": {
+      "message": "Aucun des appareils sélectionnés n’est un distributeur HGSmart"
+    },
+    "reauth_required": {
+      "message": "L’authentification a échoué. Reconnectez-vous à votre compte HGSmart."
+    },
+    "schedule_missing": {
+      "message": "{name} n’a pas de créneau {slot_number}"
+    },
+    "schedule_weekdays_unsupported": {
+      "message": "Le créneau {slot_number} ne prend pas en charge les programmations hebdomadaires"
+    },
+    "schedule_write_failed": {
+      "message": "Impossible de modifier le créneau {slot_number} sur {name}"
     }
   }
 }

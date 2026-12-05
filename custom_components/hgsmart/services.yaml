@@ -52,6 +52,7 @@ set_schedule_days:
       selector:
         select:
           multiple: true
+          translation_key: weekdays
           options:
             - mon
             - tue

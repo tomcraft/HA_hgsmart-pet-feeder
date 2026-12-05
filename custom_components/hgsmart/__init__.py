@@ -18,7 +18,6 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     ConfigEntryNotReady,
-    HomeAssistantError,
 )
 from homeassistant.helpers import (
     config_validation as cv,
@@ -59,6 +58,7 @@ from .coordinator import (
     HGSmartRuntimeData,
 )
 from .helpers import (
+    HGSmartError,
     api_locale_from_hass,
     api_timezone_from_hass,
     get_max_manual_portions,
@@ -171,22 +171,26 @@ def _resolve_audio_devices(
     """Resolve selected HA devices and their local audio endpoints."""
     target_device_ids = _service_device_ids(call)
     if not target_device_ids:
-        raise HomeAssistantError("No HGSmart feeder was selected")
+        raise HGSmartError("audio_no_feeder", "No HGSmart feeder was selected")
 
     resolved_devices = []
     endpoint_override = call.data.get(ATTR_HOST)
     for ha_device_id in target_device_ids:
         runtime = _find_device_client(hass, ha_device_id)
         if runtime is None:
-            raise HomeAssistantError(
-                f"Device {ha_device_id} is not an available HGSmart feeder"
+            raise HGSmartError(
+                "audio_feeder_unavailable",
+                "Device {device_id} is not an available HGSmart feeder",
+                device_id=ha_device_id,
             )
         cloud_device_id, api_client, device_coordinator, runtime_data = runtime
         device_data = device_coordinator.data[cloud_device_id]
         model = device_data["device_info"].get("type")
         if model not in CUSTOM_SOUND_MODELS:
-            raise HomeAssistantError(
-                f"Custom meal-call sounds are only supported on the S30D, not {model}"
+            raise HGSmartError(
+                "audio_model_unsupported",
+                "Custom meal-call sounds are only supported on the S30D, not {model}",
+                model=model,
             )
         endpoint = (
             endpoint_override.strip()
@@ -194,14 +198,11 @@ def _resolve_audio_devices(
             else device_data["attributes"].get("ip")
         )
         if not endpoint:
-            raise HomeAssistantError(
-                "The feeder did not publish its local IP address. Enter it in "
-                "the Host field (for example 192.168.1.42)."
-            )
+            raise HGSmartError("audio_no_address", "The feeder did not publish its local IP address. Enter it in the Host field (for example 192.168.1.42).")
         try:
             parse_endpoint(endpoint)
         except HGSmartAudioError as err:
-            raise HomeAssistantError(str(err)) from err
+            raise HGSmartError("audio_error", "Audio error: {detail}", detail=err) from err
         resolved_devices.append(
             (
                 cloud_device_id,
@@ -228,13 +229,17 @@ async def _async_prepare_sound(
 
     for component in ("ffmpeg", "media_source"):
         if not await async_setup_component(hass, component, {}):
-            raise HGSmartAudioError(f"Home Assistant could not load {component}")
+            raise HGSmartError(
+                "audio_missing_component",
+                "Home Assistant could not load {component}",
+                component=component,
+            )
 
     if not isinstance(media, dict):
-        raise HGSmartAudioError("Select an audio file from Home Assistant media")
+        raise HGSmartError("audio_missing_media", "Select an audio file from Home Assistant media")
     media_content_id = media.get("media_content_id")
     if not isinstance(media_content_id, str) or not media_content_id:
-        raise HGSmartAudioError("The selected media has no media_content_id")
+        raise HGSmartError("audio_missing_media_id", "The selected media has no media_content_id")
 
     resolved = await async_resolve_media(hass, media_content_id, None)
     if resolved.path:
@@ -242,7 +247,7 @@ async def _async_prepare_sound(
     elif resolved.url:
         input_source = async_process_play_media_url(hass, resolved.url)
     else:
-        raise HGSmartAudioError("Home Assistant could not resolve the selected media")
+        raise HGSmartError("audio_unresolved_media", "Home Assistant could not resolve the selected media")
 
     await async_convert_audio(
         get_ffmpeg_manager(hass).binary,
@@ -366,9 +371,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: HGSmartConfigEntry) -> b
     except HGSmartConnectionError as err:
         # API down or returning error pages: let HA retry setup later
         # instead of asking the user to log in again
-        raise ConfigEntryNotReady(f"HGSmart API unavailable: {err}") from err
+        raise ConfigEntryNotReady(
+            f"HGSmart API unavailable: {err}",
+            translation_domain=DOMAIN,
+            translation_key="api_unavailable",
+            translation_placeholders={"detail": str(err)},
+        ) from err
     if not authenticated:
-        raise ConfigEntryAuthFailed("Refresh token expired or invalid, please reauthenticate")
+        raise ConfigEntryAuthFailed(
+            "Refresh token expired or invalid, please reauthenticate",
+            translation_domain=DOMAIN,
+            translation_key="reauth_required",
+        )
 
     update_interval = entry.options.get(
         CONF_UPDATE_INTERVAL,
@@ -438,7 +452,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HGSmartConfigEntry) -> b
 
         if not target_device_ids:
             _LOGGER.error("No devices found in service call. Call data: %s", call.data)
-            raise HomeAssistantError("No devices specified in target")
+            raise HGSmartError("feed_no_devices", "No devices specified in target")
 
         _LOGGER.info(
             "Feed service called for devices %s with %d portions",
@@ -459,24 +473,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: HGSmartConfigEntry) -> b
             device_info = device_coordinator.data[cloud_device_id]["device_info"]
             max_portions = get_max_manual_portions(device_info)
             if not (MIN_PORTIONS <= portions <= max_portions):
-                raise HomeAssistantError(
-                    f"Invalid portions {portions} for {cloud_device_id}: "
-                    f"must be between {MIN_PORTIONS} and {max_portions}"
+                raise HGSmartError(
+                    "invalid_portions",
+                    "Invalid portions {portions}: must be between {minimum} and {maximum}",
+                    portions=portions,
+                    minimum=MIN_PORTIONS,
+                    maximum=max_portions,
                 )
             targets.append((cloud_device_id, api_client))
 
         if not targets:
-            raise HomeAssistantError(
-                "None of the selected devices are HGSmart pet feeders. "
-                "Please select a device from the HGSmart integration."
-            )
+            raise HGSmartError("no_feeder_selected", "None of the selected devices are HGSmart feeders")
 
         for cloud_device_id, api_client in targets:
             success = await api_client.send_feed_command(cloud_device_id, portions)
 
             if not success:
-                raise HomeAssistantError(
-                    f"Failed to send feed command to device {cloud_device_id}"
+                raise HGSmartError(
+                    "feed_failed",
+                    "Failed to send feed command to device {device_id}",
+                    device_id=cloud_device_id,
                 )
 
             _LOGGER.info(
@@ -510,13 +526,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: HGSmartConfigEntry) -> b
                 None,
             )
             if not coordinator:
-                raise HomeAssistantError(f"Device {our_device_id} is not loaded")
+                raise HGSmartError(
+                    "device_not_loaded",
+                    "Device {device_id} is not loaded",
+                    device_id=our_device_id,
+                )
 
             await coordinator.async_set_schedule_days(our_device_id, slot, days)
             processed_any = True
 
         if not processed_any:
-            raise HomeAssistantError("None of the selected devices are HGSmart feeders")
+            raise HGSmartError("no_feeder_selected", "None of the selected devices are HGSmart feeders")
 
     async def _async_install_audio(
         audio: bytes, resolved_devices: list[AudioTarget]
@@ -537,23 +557,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: HGSmartConfigEntry) -> b
                 async with lock:
                     voice_url = await api_client.upload_voice_file(audio)
                     if not voice_url:
-                        raise HomeAssistantError(
-                            f"HGSmart rejected the sound for device {cloud_device_id}"
+                        raise HGSmartError(
+                            "audio_rejected",
+                            "HGSmart rejected the sound for device {device_id}",
+                            device_id=cloud_device_id,
                         )
                     if not await api_client.set_custom_voice_url(
                         cloud_device_id, voice_url
                     ):
-                        raise HomeAssistantError(
-                            f"Could not prepare device {cloud_device_id} for the sound"
+                        raise HGSmartError(
+                            "audio_prepare_failed",
+                            "Could not prepare device {device_id} for the sound",
+                            device_id=cloud_device_id,
                         )
                     transfer_may_be_open = True
                     try:
                         if not await api_client.prepare_custom_voice_transfer(
                             cloud_device_id
                         ):
-                            raise HomeAssistantError(
-                                "Could not open the local audio transfer on "
-                                f"{cloud_device_id}"
+                            raise HGSmartError(
+                                "audio_transfer_start_failed",
+                                "Could not open the local audio transfer on {device_id}",
+                                device_id=cloud_device_id,
                             )
 
                         # The official app gives the feeder half a second to open
@@ -581,9 +606,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: HGSmartConfigEntry) -> b
                                 )
 
                     if not await api_client.activate_custom_voice(cloud_device_id):
-                        raise HomeAssistantError(
-                            "Sound transferred, but activation failed on "
-                            f"{cloud_device_id}"
+                        raise HGSmartError(
+                            "audio_activation_failed",
+                            "Sound transferred, but activation failed on {device_id}",
+                            device_id=cloud_device_id,
                         )
                     updated_coordinators.add(device_coordinator)
                     _LOGGER.info(
@@ -613,7 +639,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HGSmartConfigEntry) -> b
 
             await _async_install_audio(audio, resolved_devices)
         except HGSmartAudioError as err:
-            raise HomeAssistantError(str(err)) from err
+            raise HGSmartError("audio_error", "Audio error: {detail}", detail=err) from err
         finally:
             await hass.async_add_executor_job(shutil.rmtree, temp_dir, True)
 
@@ -623,7 +649,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HGSmartConfigEntry) -> b
         try:
             await _async_install_audio(SILENT_WAV, resolved_devices)
         except HGSmartAudioError as err:
-            raise HomeAssistantError(str(err)) from err
+            raise HGSmartError("audio_error", "Audio error: {detail}", detail=err) from err
 
     if not hass.services.has_service(DOMAIN, SERVICE_FEED):
         hass.services.async_register(

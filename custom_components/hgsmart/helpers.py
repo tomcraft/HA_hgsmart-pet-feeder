@@ -7,6 +7,7 @@ import re
 from typing import TYPE_CHECKING, Any, TypedDict
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.util import dt as dt_util
 
@@ -34,6 +35,19 @@ if TYPE_CHECKING:
     from .coordinator import HGSmartDataUpdateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
+
+
+class HGSmartError(HomeAssistantError):
+    """An error Home Assistant can present in the user's language."""
+
+    def __init__(self, key: str, message: str, **placeholders: object) -> None:
+        """Keep the original message available for logs and API callers."""
+        super().__init__(
+            message.format(**placeholders),
+            translation_domain=DOMAIN,
+            translation_key=key,
+            translation_placeholders={name: str(value) for name, value in placeholders.items()},
+        )
 
 
 class ScheduleSlotData(TypedDict):
@@ -356,7 +370,7 @@ async def async_set_capmode(
     build: Callable[
         [dict[str, Any] | None, dict[str, Any]], tuple[str, dict[str, Any]]
     ],
-    error_msg: str,
+    error: HomeAssistantError,
 ) -> None:
     """Write build(current capmode, prefs) and remember the returned prefs.
 
@@ -374,7 +388,7 @@ async def async_set_capmode(
         ATTR_CAPMODE,
         update,
         partial(coordinator.api.set_lid_mode, device_id),
-        error_msg,
+        error,
     )
     # Nothing was awaited since the lock was released, so no other write interleaves
     lid_prefs[device_id] = new_prefs

@@ -48,6 +48,26 @@
       }
     }
   },
+  "entity": {
+    "sensor": {
+      "next_scheduled_feed": {
+        "name": "Prossima erogazione programmata"
+      }
+    }
+  },
+  "selector": {
+    "weekdays": {
+      "options": {
+        "mon": "Lunedì",
+        "tue": "Martedì",
+        "wed": "Mercoledì",
+        "thu": "Giovedì",
+        "fri": "Venerdì",
+        "sat": "Sabato",
+        "sun": "Domenica"
+      }
+    }
+  },
   "services": {
     "feed": {
       "name": "Dai da mangiare",

@@ -1,5 +1,6 @@
 """Sensor platform for HGSmart Pet Feeder."""
-from datetime import datetime
+from collections.abc import Callable
+from datetime import datetime, timedelta
 import logging
 from typing import Any
 
@@ -9,9 +10,10 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, UnitOfMass, UnitOfTime
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, PERCENTAGE, UnitOfMass, UnitOfTime
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
@@ -45,6 +47,7 @@ async def async_setup_entry(
     entities = []
     for device_id, device_data in coordinator.data.items():
         device_info = device_data["device_info"]
+        entities.append(HGSmartNextScheduledFeedSensor(coordinator, device_id, device_info))
         
         # SF feeders have no food level: "remaining" is the S-series refill
         # estimate, which their app doesn't offer, so it would always read 0
@@ -121,6 +124,8 @@ async def async_setup_entry(
 class HGSmartSensorBase(CoordinatorEntity, SensorEntity):
     """Base class for HGSmart sensors."""
 
+    _attr_has_entity_name = True
+
     def __init__(
         self,
         coordinator: HGSmartDataUpdateCoordinator,
@@ -142,6 +147,92 @@ class HGSmartSensorBase(CoordinatorEntity, SensorEntity):
         )
 
 
+class HGSmartNextScheduledFeedSensor(HGSmartSensorBase):
+    """Timestamp of the next distribution programmed on the feeder."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_has_entity_name = True
+    _attr_icon = "mdi:calendar-clock"
+    _attr_translation_key = "next_scheduled_feed"
+    _attr_native_value: datetime | None = None
+    _cancel_timer: Callable[[], None] | None = None
+
+    def __init__(
+        self,
+        coordinator: HGSmartDataUpdateCoordinator,
+        device_id: str,
+        device_info: dict[str, Any],
+    ) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, device_id, device_info)
+        self._attr_unique_id = f"{device_id}_next_scheduled_feed"
+
+    @property
+    def available(self) -> bool:
+        """Distinguish a missing schedule snapshot from an empty one."""
+        return super().available and self.coordinator.data[self.device_id][
+            "schedule_attributes_available"
+        ]
+
+    async def async_added_to_hass(self) -> None:
+        """Calculate the first occurrence and clean up its timer on unload."""
+        await super().async_added_to_hass()
+        self.async_on_remove(self._cancel_next_update)
+        self.async_on_remove(
+            self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._cancel_next_update)
+        )
+        self._update_next_feed(dt_util.utcnow())
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._update_next_feed(dt_util.utcnow())
+        super()._handle_coordinator_update()
+
+    @callback
+    def _cancel_next_update(self, _event: Event | None = None) -> None:
+        if self._cancel_timer is not None:
+            self._cancel_timer()
+            self._cancel_timer = None
+
+    @callback
+    def _handle_scheduled_feed(self, when: datetime) -> None:
+        self._cancel_timer = None
+        self._update_next_feed(max(when, dt_util.utcnow()))
+        self.async_write_ha_state()
+
+    @callback
+    def _update_next_feed(self, now: datetime) -> None:
+        self._cancel_next_update()
+        self._attr_native_value = None
+        if not self.available:
+            return
+
+        # Both the programmed time and the SF35 weekday mask use UTC.
+        for schedule in self.coordinator.data[self.device_id]["schedules"].values():
+            if not schedule["enabled"] or schedule["portions"] <= 0:
+                continue
+            when = now.replace(
+                hour=schedule["hour"], minute=schedule["minute"], second=0, microsecond=0
+            )
+            if when <= now:
+                when += timedelta(days=1)
+            suffix = schedule["suffix"]
+            if has_weekday_mask(suffix):
+                for days in range(7):
+                    if suffix[1 + (when.weekday() + days) % 7] == "1":
+                        when += timedelta(days=days)
+                        break
+                else:
+                    continue
+            if self._attr_native_value is None or when < self._attr_native_value:
+                self._attr_native_value = when
+
+        if self._attr_native_value is not None and not self.hass.is_stopping:
+            self._cancel_timer = async_track_point_in_utc_time(
+                self.hass, self._handle_scheduled_feed, self._attr_native_value
+            )
+
+
 class HGSmartFoodRemainingSensor(HGSmartSensorBase):
     """Sensor for food remaining percentage."""
 
@@ -154,7 +245,7 @@ class HGSmartFoodRemainingSensor(HGSmartSensorBase):
         """Initialize the sensor."""
         super().__init__(coordinator, device_id, device_info)
         self._attr_unique_id = f"{device_id}_food_remaining"
-        self._attr_name = f"{device_info['name']} Food Remaining"
+        self._attr_translation_key = "food_remaining"
         self._attr_native_unit_of_measurement = PERCENTAGE
         self._attr_state_class = SensorStateClass.MEASUREMENT
         self._attr_icon = "mdi:bowl"
@@ -182,7 +273,7 @@ class HGSmartDesiccantExpirySensor(HGSmartSensorBase):
         """Initialize the sensor."""
         super().__init__(coordinator, device_id, device_info)
         self._attr_unique_id = f"{device_id}_desiccant_expiry"
-        self._attr_name = f"{device_info['name']} Desiccant Expiry"
+        self._attr_translation_key = "desiccant_expiry"
         self._attr_native_unit_of_measurement = UnitOfTime.DAYS
         self._attr_state_class = SensorStateClass.MEASUREMENT
         self._attr_icon = "mdi:air-filter"
@@ -210,7 +301,7 @@ class HGSmartBatteryLevelSensor(HGSmartSensorBase):
         """Initialize the sensor."""
         super().__init__(coordinator, device_id, device_info)
         self._attr_unique_id = f"{device_id}_battery_level"
-        self._attr_name = f"{device_info['name']} Battery"
+        self._attr_translation_key = "battery_level"
         self._attr_device_class = SensorDeviceClass.BATTERY
         self._attr_native_unit_of_measurement = PERCENTAGE
         self._attr_state_class = SensorStateClass.MEASUREMENT
@@ -247,12 +338,9 @@ class HGSmartEatingCountSensor(HGSmartSensorBase):
         """Initialize the sensor."""
         super().__init__(coordinator, device_id, device_info)
         self.bowl_type = bowl_type
-        if bowl_side:
-            self._attr_unique_id = f"{device_id}_{bowl_side.lower()}_eating_count"
-            self._attr_name = f"{device_info['name']} {bowl_side} Bowl Eating Count"
-        else:
-            self._attr_unique_id = f"{device_id}_eating_count"
-            self._attr_name = f"{device_info['name']} Eating Count"
+        prefix = f"{bowl_side.lower()}_" if bowl_side else ""
+        self._attr_translation_key = f"{prefix}eating_count"
+        self._attr_unique_id = f"{device_id}_{self._attr_translation_key}"
         self._attr_state_class = SensorStateClass.TOTAL_INCREASING
         self._attr_icon = "mdi:counter"
 
@@ -290,12 +378,9 @@ class HGSmartEatingDurationSensor(HGSmartSensorBase):
         """Initialize the sensor."""
         super().__init__(coordinator, device_id, device_info)
         self.bowl_type = bowl_type
-        if bowl_side:
-            self._attr_unique_id = f"{device_id}_{bowl_side.lower()}_eating_duration"
-            self._attr_name = f"{device_info['name']} {bowl_side} Bowl Eating Duration"
-        else:
-            self._attr_unique_id = f"{device_id}_eating_duration"
-            self._attr_name = f"{device_info['name']} Eating Duration"
+        prefix = f"{bowl_side.lower()}_" if bowl_side else ""
+        self._attr_translation_key = f"{prefix}eating_duration"
+        self._attr_unique_id = f"{device_id}_{self._attr_translation_key}"
         self._attr_device_class = SensorDeviceClass.DURATION
         self._attr_native_unit_of_measurement = UnitOfTime.SECONDS
         # SF35 summary reports average meal duration, which can decrease mid-day
@@ -344,7 +429,7 @@ class HGSmartTodayEventsSensor(HGSmartSensorBase):
         """Initialize the sensor."""
         super().__init__(coordinator, device_id, device_info)
         self._attr_unique_id = f"{device_id}_today_events"
-        self._attr_name = f"{device_info['name']} Today's Events"
+        self._attr_translation_key = "today_events"
         self._attr_state_class = SensorStateClass.MEASUREMENT
         self._attr_icon = "mdi:calendar-today"
 
@@ -395,11 +480,11 @@ class _HGSmartAttributeSensor(HGSmartSensorBase):
     _attribute: str
     _parser: Any
 
-    def __init__(self, coordinator, device_id, device_info, key: str, name: str) -> None:
+    def __init__(self, coordinator, device_id, device_info, key: str) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, device_id, device_info)
         self._attr_unique_id = f"{device_id}_{key}"
-        self._attr_name = f"{device_info['name']} {name}"
+        self._attr_translation_key = key
 
     def _parsed(self) -> dict[str, Any] | None:
         device_data = self.coordinator.data.get(self.device_id) or {}
@@ -418,7 +503,7 @@ class HGSmartLastMealSensor(_HGSmartAttributeSensor):
 
     def __init__(self, coordinator, device_id, device_info) -> None:
         """Initialize the sensor."""
-        super().__init__(coordinator, device_id, device_info, "last_meal_duration", "Last Meal Duration")
+        super().__init__(coordinator, device_id, device_info, "last_meal_duration")
 
     @property
     def native_value(self) -> int | None:
@@ -502,7 +587,7 @@ class HGSmartLastScheduledFeedSensor(_HGSmartFeedTimeSensor):
 
     def __init__(self, coordinator, device_id, device_info) -> None:
         """Initialize the sensor."""
-        super().__init__(coordinator, device_id, device_info, "last_scheduled_feed", "Last Scheduled Feed")
+        super().__init__(coordinator, device_id, device_info, "last_scheduled_feed")
 
     def _schedule(self, parsed: dict[str, Any]) -> dict[str, Any] | None:
         """Return the schedule the feed came from.
@@ -554,7 +639,7 @@ class HGSmartLastManualFeedSensor(_HGSmartFeedTimeSensor):
 
     def __init__(self, coordinator, device_id, device_info) -> None:
         """Initialize the sensor."""
-        super().__init__(coordinator, device_id, device_info, "last_manual_feed", "Last Manual Feed")
+        super().__init__(coordinator, device_id, device_info, "last_manual_feed")
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
@@ -577,7 +662,7 @@ class HGSmartTodayPortionsSensor(HGSmartSensorBase):
         """Initialize the sensor."""
         super().__init__(coordinator, device_id, device_info)
         self._attr_unique_id = f"{device_id}_today_portions"
-        self._attr_name = f"{device_info['name']} Today's Dispensed Portions"
+        self._attr_translation_key = "today_portions"
         self._attr_state_class = SensorStateClass.TOTAL_INCREASING
         self._attr_icon = "mdi:bowl-mix"
 
@@ -624,7 +709,7 @@ class HGSmartTodayFoodDispensedSensor(HGSmartSensorBase):
         super().__init__(coordinator, device_id, device_info)
         self.runtime_data = runtime_data
         self._attr_unique_id = f"{device_id}_today_food_dispensed"
-        self._attr_name = f"{device_info['name']} Today's Food Dispensed"
+        self._attr_translation_key = "today_food_dispensed"
         self._attr_icon = "mdi:weight-gram"
 
     @property

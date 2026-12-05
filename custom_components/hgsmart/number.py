@@ -5,7 +5,6 @@ from typing import Any
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfMass, UnitOfTime
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -21,6 +20,7 @@ from .const import (
 )
 from .coordinator import HGSmartConfigEntry, HGSmartDataUpdateCoordinator
 from .helpers import (
+    HGSmartError,
     async_set_capmode,
     build_capmode,
     get_device_info,
@@ -90,6 +90,8 @@ async def async_setup_entry(
 class HGSmartManualFeedPortions(CoordinatorEntity, RestoreEntity, NumberEntity):
     """Number entity for manual feed portions."""
 
+    _attr_has_entity_name = True
+
     def __init__(
         self,
         coordinator: HGSmartDataUpdateCoordinator,
@@ -102,7 +104,7 @@ class HGSmartManualFeedPortions(CoordinatorEntity, RestoreEntity, NumberEntity):
         self._manual_feed_portions = manual_feed_portions
         self.device_id = device_id
         self._attr_unique_id = f"{device_id}_manual_feed_portions"
-        self._attr_name = f"{device_info['name']} Manual Feed Portions"
+        self._attr_translation_key = "manual_feed_portions"
         self._attr_icon = "mdi:food"
         self._attr_native_min_value = MIN_PORTIONS
         self._attr_native_max_value = get_max_manual_portions(device_info)
@@ -149,6 +151,8 @@ class HGSmartManualFeedPortions(CoordinatorEntity, RestoreEntity, NumberEntity):
 class HGSmartFoodRemainingNumber(CoordinatorEntity, NumberEntity):
     """Number entity for setting food remaining percentage."""
 
+    _attr_has_entity_name = True
+
     def __init__(
         self,
         coordinator: HGSmartDataUpdateCoordinator,
@@ -161,7 +165,7 @@ class HGSmartFoodRemainingNumber(CoordinatorEntity, NumberEntity):
         self.api = api
         self.device_id = device_id
         self._attr_unique_id = f"{device_id}_set_food_remaining"
-        self._attr_name = f"{device_info['name']} Set Food Remaining"
+        self._attr_translation_key = "set_food_remaining"
         self._attr_icon = "mdi:bowl"
         self._attr_native_min_value = 0
         self._attr_native_max_value = 100
@@ -192,7 +196,7 @@ class HGSmartFoodRemainingNumber(CoordinatorEntity, NumberEntity):
             await self.coordinator.async_request_refresh()
         else:
             _LOGGER.error("Failed to update food remaining")
-            raise HomeAssistantError("Failed to update food remaining percentage")
+            raise HGSmartError("food_remaining_failed", "Failed to update food remaining percentage")
 
     @property
     def available(self) -> bool:
@@ -205,6 +209,8 @@ class HGSmartFoodRemainingNumber(CoordinatorEntity, NumberEntity):
 
 class HGSmartSchedulePortions(CoordinatorEntity, NumberEntity):
     """Number entity for schedule portions per slot."""
+
+    _attr_has_entity_name = True
 
     def __init__(
         self,
@@ -220,7 +226,8 @@ class HGSmartSchedulePortions(CoordinatorEntity, NumberEntity):
         self.device_id = device_id
         self.slot = slot
         self._attr_unique_id = f"{device_id}_schedule_{slot}_portions"
-        self._attr_name = f"{device_info['name']} Schedule {slot + 1} Portions"
+        self._attr_translation_key = "schedule_portions"
+        self._attr_translation_placeholders = {"slot": str(slot + 1)}
         self._attr_icon = "mdi:food"
         self._attr_native_min_value = MIN_PORTIONS
         self._attr_native_max_value = get_max_schedule_portions(device_info)
@@ -258,6 +265,7 @@ class HGSmartSchedulePortions(CoordinatorEntity, NumberEntity):
 class HGSmartGramsPerPortionNumber(CoordinatorEntity, RestoreEntity, NumberEntity):
     """Config number entity storing kibble grams per portion locally in HA."""
 
+    _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.CONFIG
     _attr_entity_registry_enabled_default = False
 
@@ -273,7 +281,7 @@ class HGSmartGramsPerPortionNumber(CoordinatorEntity, RestoreEntity, NumberEntit
         self._grams_per_portion = grams_per_portion
         self.device_id = device_id
         self._attr_unique_id = f"{device_id}_grams_per_portion"
-        self._attr_name = f"{device_info['name']} Grams per Portion"
+        self._attr_translation_key = "grams_per_portion"
         self._attr_icon = "mdi:scale"
         self._attr_native_min_value = 0.1
         self._attr_native_max_value = 100.0
@@ -321,6 +329,8 @@ class HGSmartGramsPerPortionNumber(CoordinatorEntity, RestoreEntity, NumberEntit
 class HGSmartLidCloseDelayNumber(CoordinatorEntity, NumberEntity):
     """Number entity for SF35 lid close delay (1-15 seconds)."""
 
+    _attr_has_entity_name = True
+
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(
@@ -335,7 +345,7 @@ class HGSmartLidCloseDelayNumber(CoordinatorEntity, NumberEntity):
         self._lid_prefs = lid_prefs
         self.device_id = device_id
         self._attr_unique_id = f"{device_id}_lid_close_delay"
-        self._attr_name = f"{device_info['name']} Lid Close Delay"
+        self._attr_translation_key = "lid_close_delay"
         self._attr_icon = "mdi:timer-outline"
         self._attr_native_min_value = SF_MIN_LID_CLOSE_DELAY
         self._attr_native_max_value = SF_MAX_LID_CLOSE_DELAY
@@ -379,7 +389,7 @@ class HGSmartLidCloseDelayNumber(CoordinatorEntity, NumberEntity):
             self.device_id,
             self._lid_prefs,
             build,
-            "Failed to set lid close delay on device",
+            HGSmartError("lid_delay_failed", "Failed to set lid close delay on device"),
         )
 
     @property

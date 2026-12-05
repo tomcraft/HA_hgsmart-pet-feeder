@@ -47,6 +47,8 @@ async def async_setup_entry(
 class HGSmartOnlineSensor(CoordinatorEntity, BinarySensorEntity):
     """Binary sensor for device online status."""
 
+    _attr_has_entity_name = True
+
     def __init__(
         self,
         coordinator: HGSmartDataUpdateCoordinator,
@@ -57,7 +59,7 @@ class HGSmartOnlineSensor(CoordinatorEntity, BinarySensorEntity):
         super().__init__(coordinator)
         self.device_id = device_id
         self._attr_unique_id = f"{device_id}_online"
-        self._attr_name = f"{device_info['name']} Online"
+        self._attr_translation_key = "online"
         self._attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
         self._attr_device_info = get_device_info(device_id, device_info)
 
@@ -80,6 +82,8 @@ class HGSmartOnlineSensor(CoordinatorEntity, BinarySensorEntity):
 class HGSmartBatterySensor(CoordinatorEntity, BinarySensorEntity):
     """Binary sensor for device backup battery present status."""
 
+    _attr_has_entity_name = True
+
     def __init__(
         self,
         coordinator: HGSmartDataUpdateCoordinator,
@@ -90,7 +94,7 @@ class HGSmartBatterySensor(CoordinatorEntity, BinarySensorEntity):
         super().__init__(coordinator)
         self.device_id = device_id
         self._attr_unique_id = f"{device_id}_battery_backup"
-        self._attr_name = f"{device_info['name']} Battery Backup"
+        self._attr_translation_key = "battery_backup"
         self._attr_device_class = BinarySensorDeviceClass.POWER
         self._attr_device_info = get_device_info(device_id, device_info)
 
@@ -120,19 +124,20 @@ class HGSmartBatterySensor(CoordinatorEntity, BinarySensorEntity):
 class _HGSmartAttributeBinarySensor(CoordinatorEntity, BinarySensorEntity):
     """Base for binary sensors derived from the attribute payload."""
 
+    _attr_has_entity_name = True
+
     def __init__(
         self,
         coordinator: HGSmartDataUpdateCoordinator,
         device_id: str,
         device_info: dict[str, Any],
         key: str,
-        name: str,
     ) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator)
         self.device_id = device_id
         self._attr_unique_id = f"{device_id}_{key}"
-        self._attr_name = f"{device_info['name']} {name}"
+        self._attr_translation_key = key
         self._attr_device_info = get_device_info(device_id, device_info)
 
     def _attributes(self) -> dict[str, Any]:
@@ -157,7 +162,7 @@ class HGSmartBatteryChargingSensor(_HGSmartAttributeBinarySensor):
     def __init__(self, coordinator, device_id, device_info) -> None:
         """Initialize the sensor."""
         super().__init__(
-            coordinator, device_id, device_info, "battery_charging", "Battery Charging"
+            coordinator, device_id, device_info, "battery_charging"
         )
 
     @property
@@ -178,7 +183,7 @@ class HGSmartLidSensor(_HGSmartAttributeBinarySensor):
 
     def __init__(self, coordinator, device_id, device_info) -> None:
         """Initialize the sensor."""
-        super().__init__(coordinator, device_id, device_info, "lid", "Lid")
+        super().__init__(coordinator, device_id, device_info, "lid")
 
     @property
     def is_on(self) -> bool | None:
@@ -194,7 +199,7 @@ class HGSmartLowFoodSensor(_HGSmartAttributeBinarySensor):
 
     def __init__(self, coordinator, device_id, device_info) -> None:
         """Initialize the sensor."""
-        super().__init__(coordinator, device_id, device_info, "low_food", "Low Food")
+        super().__init__(coordinator, device_id, device_info, "low_food")
 
     @property
     def is_on(self) -> bool | None:

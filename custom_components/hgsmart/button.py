@@ -4,14 +4,13 @@ from typing import Any
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import HGSmartApiClient
 from .const import ATTR_CAPSTATUS, MIN_PORTIONS
 from .coordinator import HGSmartConfigEntry, HGSmartDataUpdateCoordinator
-from .helpers import get_device_info, get_max_manual_portions, is_sf_model
+from .helpers import HGSmartError, get_device_info, get_max_manual_portions, is_sf_model
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,6 +48,8 @@ async def async_setup_entry(
 class HGSmartFeedButton(CoordinatorEntity, ButtonEntity):
     """Button to trigger feeding."""
 
+    _attr_has_entity_name = True
+
     def __init__(
         self,
         coordinator: HGSmartDataUpdateCoordinator,
@@ -63,7 +64,7 @@ class HGSmartFeedButton(CoordinatorEntity, ButtonEntity):
         self.api = api
         self.device_id = device_id
         self._attr_unique_id = f"{device_id}_feed"
-        self._attr_name = f"{device_info['name']} Feed"
+        self._attr_translation_key = "feed"
         self._attr_icon = "mdi:food"
         self._attr_device_info = get_device_info(device_id, device_info)
         self._device_info = device_info
@@ -76,8 +77,12 @@ class HGSmartFeedButton(CoordinatorEntity, ButtonEntity):
         device_info = device_data.get("device_info") or self._device_info
         max_portions = get_max_manual_portions(device_info)
         if not (MIN_PORTIONS <= portions <= max_portions):
-            raise HomeAssistantError(
-                f"Invalid portions {portions}: must be between {MIN_PORTIONS} and {max_portions}"
+            raise HGSmartError(
+                "invalid_portions",
+                "Invalid portions {portions}: must be between {minimum} and {maximum}",
+                portions=portions,
+                minimum=MIN_PORTIONS,
+                maximum=max_portions,
             )
         _LOGGER.info("Feed button pressed for device %s (%d portions)", self.device_id, portions)
         success = await self.api.send_feed_command(self.device_id, portions)
@@ -86,7 +91,11 @@ class HGSmartFeedButton(CoordinatorEntity, ButtonEntity):
             _LOGGER.info("Feed command sent successfully")
         else:
             _LOGGER.error("Feed command failed")
-            raise HomeAssistantError("Failed to send feed command to device")
+            raise HGSmartError(
+                "feed_failed",
+                "Failed to send feed command to device {device_id}",
+                device_id=self.device_id,
+            )
 
     @property
     def available(self) -> bool:
@@ -100,6 +109,8 @@ class HGSmartFeedButton(CoordinatorEntity, ButtonEntity):
 class HGSmartResetDesiccantButton(CoordinatorEntity, ButtonEntity):
     """Button to reset desiccant expiration timer."""
 
+    _attr_has_entity_name = True
+
     def __init__(
         self,
         coordinator: HGSmartDataUpdateCoordinator,
@@ -112,7 +123,7 @@ class HGSmartResetDesiccantButton(CoordinatorEntity, ButtonEntity):
         self.api = api
         self.device_id = device_id
         self._attr_unique_id = f"{device_id}_reset_desiccant"
-        self._attr_name = f"{device_info['name']} Reset Desiccant"
+        self._attr_translation_key = "reset_desiccant"
         self._attr_icon = "mdi:air-filter"
         self._attr_device_info = get_device_info(device_id, device_info)
 
@@ -127,7 +138,7 @@ class HGSmartResetDesiccantButton(CoordinatorEntity, ButtonEntity):
             await self.coordinator.async_request_refresh()
         else:
             _LOGGER.error("Desiccant reset failed")
-            raise HomeAssistantError("Failed to reset desiccant timer")
+            raise HGSmartError("desiccant_reset_failed", "Failed to reset desiccant timer")
 
     @property
     def available(self) -> bool:
@@ -142,6 +153,8 @@ class HGSmartResetDesiccantButton(CoordinatorEntity, ButtonEntity):
 class _HGSmartLidButton(CoordinatorEntity, ButtonEntity):
     """Base button for manual SF35 lid open/close commands."""
 
+    _attr_has_entity_name = True
+
     _open_lid: bool
 
     def __init__(
@@ -151,7 +164,6 @@ class _HGSmartLidButton(CoordinatorEntity, ButtonEntity):
         device_id: str,
         device_info: dict[str, Any],
         key: str,
-        name: str,
         icon: str,
     ) -> None:
         """Initialize the lid button."""
@@ -159,15 +171,16 @@ class _HGSmartLidButton(CoordinatorEntity, ButtonEntity):
         self.api = api
         self.device_id = device_id
         self._attr_unique_id = f"{device_id}_{key}"
-        self._attr_name = f"{device_info['name']} {name}"
+        self._attr_translation_key = key
         self._attr_icon = icon
         self._attr_device_info = get_device_info(device_id, device_info)
 
     async def async_press(self) -> None:
         """Send manual lid open/close command."""
-        action = "open" if self._open_lid else "close"
         if not await self.api.set_lid_open(self.device_id, self._open_lid):
-            raise HomeAssistantError(f"Failed to {action} lid on device")
+            if self._open_lid:
+                raise HGSmartError("lid_open_failed", "Failed to open lid on device")
+            raise HGSmartError("lid_close_failed", "Failed to close lid on device")
         attrs = (self.coordinator.data.get(self.device_id) or {}).get("attributes")
         if isinstance(attrs, dict):
             attrs[ATTR_CAPSTATUS] = "1" if self._open_lid else "0"
@@ -189,7 +202,7 @@ class HGSmartOpenLidButton(_HGSmartLidButton):
 
     def __init__(self, coordinator, api, device_id, device_info) -> None:
         """Initialize the Open Lid button."""
-        super().__init__(coordinator, api, device_id, device_info, "open_lid", "Open Lid", "mdi:door-open")
+        super().__init__(coordinator, api, device_id, device_info, "open_lid", "mdi:door-open")
 
 
 class HGSmartCloseLidButton(_HGSmartLidButton):
@@ -199,4 +212,4 @@ class HGSmartCloseLidButton(_HGSmartLidButton):
 
     def __init__(self, coordinator, api, device_id, device_info) -> None:
         """Initialize the Close Lid button."""
-        super().__init__(coordinator, api, device_id, device_info, "close_lid", "Close Lid", "mdi:door-closed")
+        super().__init__(coordinator, api, device_id, device_info, "close_lid", "mdi:door-closed")

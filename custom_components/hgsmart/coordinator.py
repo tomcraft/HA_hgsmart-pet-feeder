@@ -17,6 +17,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .api import HGSmartApiClient, HGSmartAuthError
 from .const import ATTR_CAPMODE, ATTR_CHOOSEVOICE, DOMAIN
 from .helpers import (
+    HGSmartError,
     build_plan_value,
     get_schedule_slot_count,
     has_weekday_mask,
@@ -120,7 +121,7 @@ class HGSmartDataUpdateCoordinator(DataUpdateCoordinator):
         key: str,
         update: Callable[[Any], str],
         send: Callable[[str], Awaitable[bool]],
-        error_msg: str,
+        error: HomeAssistantError,
     ) -> None:
         """Optimistically set an attribute to update(current) and send it.
 
@@ -131,7 +132,11 @@ class HGSmartDataUpdateCoordinator(DataUpdateCoordinator):
         async with self._locks[lock_key]:
             device_data = self.data.get(device_id)
             if not device_data:
-                raise HomeAssistantError(f"Device {device_id} is not loaded")
+                raise HGSmartError(
+                    "device_not_loaded",
+                    "Device {device_id} is not loaded",
+                    device_id=device_id,
+                )
             old = _attribute_values(device_data, key)
             value = update(device_data["attributes"].get(key))
             _set_attribute_values(
@@ -141,7 +146,7 @@ class HGSmartDataUpdateCoordinator(DataUpdateCoordinator):
             self.async_update_listeners()
             try:
                 if not await send(value):
-                    raise HomeAssistantError(error_msg)
+                    raise error
             except Exception:
                 # A poll may have replaced the device dict meanwhile
                 if (current := self.data.get(device_id)) is not None:
@@ -168,11 +173,20 @@ class HGSmartDataUpdateCoordinator(DataUpdateCoordinator):
         async with self.get_schedule_lock(device_id):
             device_data = self.data.get(device_id)
             if not device_data:
-                raise HomeAssistantError(f"Device {device_id} is not loaded")
+                raise HGSmartError(
+                    "device_not_loaded",
+                    "Device {device_id} is not loaded",
+                    device_id=device_id,
+                )
             name = device_data["device_info"].get("name", device_id)
             schedule = device_data["schedules"].get(slot)
             if not schedule:
-                raise HomeAssistantError(f"{name} has no schedule {slot + 1}")
+                raise HGSmartError(
+                    "schedule_missing",
+                    "{name} has no schedule {slot_number}",
+                    name=name,
+                    slot_number=slot + 1,
+                )
 
             old = dict(schedule)
             changes = update(schedule)
@@ -189,8 +203,11 @@ class HGSmartDataUpdateCoordinator(DataUpdateCoordinator):
                     suffix=schedule["suffix"],
                 )
                 if not success:
-                    raise HomeAssistantError(
-                        f"Failed to update schedule {slot + 1} on {name}"
+                    raise HGSmartError(
+                        "schedule_write_failed",
+                        "Failed to update schedule {slot_number} on {name}",
+                        name=name,
+                        slot_number=slot + 1,
                     )
             except Exception:
                 schedule.update(old)
@@ -262,8 +279,10 @@ class HGSmartDataUpdateCoordinator(DataUpdateCoordinator):
 
         def update(schedule: dict[str, Any]) -> dict[str, Any]:
             if not has_weekday_mask(schedule["suffix"]):
-                raise HomeAssistantError(
-                    f"Schedule {slot + 1} does not support weekly schedules"
+                raise HGSmartError(
+                    "schedule_weekdays_unsupported",
+                    "Schedule {slot_number} does not support weekly schedules",
+                    slot_number=slot + 1,
                 )
             offset = (
                 self.schedule_offsets.offset_for_schedule(device_id, slot, schedule)
@@ -341,7 +360,11 @@ class HGSmartDataUpdateCoordinator(DataUpdateCoordinator):
             devices = await self.api.get_devices()
 
             if not devices:
-                raise UpdateFailed("No devices found or API error")
+                raise UpdateFailed(
+                    "No devices found or API error",
+                    translation_domain=DOMAIN,
+                    translation_key="api_no_devices",
+                )
 
             # Fetch stats for each device
             device_data = {}
@@ -426,7 +449,11 @@ class HGSmartDataUpdateCoordinator(DataUpdateCoordinator):
                 }
 
             if not device_data:
-                raise UpdateFailed("No usable devices found")
+                raise UpdateFailed(
+                    "No usable devices found",
+                    translation_domain=DOMAIN,
+                    translation_key="api_no_usable_devices",
+                )
 
             # A poll may finish after a schedule write or while that write is
             # in flight. Keep the newer plans and publish the rest of the poll.
@@ -456,11 +483,20 @@ class HGSmartDataUpdateCoordinator(DataUpdateCoordinator):
             return device_data
 
         except HGSmartAuthError as err:
-            raise ConfigEntryAuthFailed("Authentication failed, please reauthenticate") from err
+            raise ConfigEntryAuthFailed(
+                "Authentication failed, please reauthenticate",
+                translation_domain=DOMAIN,
+                translation_key="reauth_required",
+            ) from err
         except UpdateFailed:
             raise
         except Exception as err:
-            raise UpdateFailed(f"Error communicating with API: {err}") from err
+            raise UpdateFailed(
+                f"HGSmart API unavailable: {err}",
+                translation_domain=DOMAIN,
+                translation_key="api_unavailable",
+                translation_placeholders={"detail": str(err)},
+            ) from err
 
 
 @dataclass

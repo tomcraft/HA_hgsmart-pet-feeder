@@ -14,6 +14,7 @@ from homeassistant.const import (
 from homeassistant.core import State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.translation import async_get_translations
 from pytest_homeassistant.common import mock_restore_cache
 
 from custom_components.hgsmart.const import (
@@ -94,6 +95,34 @@ async def call(hass, domain, service, entity_id, **data):
     await hass.services.async_call(
         domain, service, {ATTR_ENTITY_ID: entity_id, **data}, blocking=True
     )
+
+
+async def test_french_labels_preserve_existing_entity_ids_and_options(hass, cloud):
+    hass.config.language = "fr"
+    entry = add_entry(hass)
+    registry = er.async_get(hass)
+    existing = registry.async_get_or_create(
+        "select",
+        DOMAIN,
+        f"{FEEDER}_meal_call_sound",
+        config_entry=entry,
+        suggested_object_id="recorded_meal_call",
+    )
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    select = hass.states.get(existing.entity_id)
+    assert select.state == MEAL_CALL_OPTION_CUSTOM
+    assert select.attributes["friendly_name"] == "Feeder Son de l’appel au repas"
+    assert select.attributes["options"] == [MEAL_CALL_OPTION_DEFAULT, MEAL_CALL_OPTION_CUSTOM]
+
+    schedule_id = registry.async_get_entity_id("time", DOMAIN, f"{FEEDER}_schedule_0_time")
+    assert hass.states.get(schedule_id).attributes["friendly_name"] == "Feeder Créneau 1 : heure"
+
+    entities = await async_get_translations(hass, "fr", "entity", {DOMAIN})
+    option_key = f"component.hgsmart.entity.select.meal_call_sound.state.{MEAL_CALL_OPTION_CUSTOM}"
+    assert entities[option_key] == "Enregistrement personnalisé"
 
 
 async def test_s30d_states(hass, cloud, clock, setup_integration):

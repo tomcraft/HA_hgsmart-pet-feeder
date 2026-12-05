@@ -239,14 +239,14 @@ async def test_concurrent_capmode_updates_serialize_and_rollback(
             FEEDER,
             lid_prefs,
             lambda parsed, _prefs: (f"12{parsed['delay']:02d}", {"speed": "Normal", "delay": parsed["delay"]}),
-            "fail speed",
+            HomeAssistantError("fail speed"),
         ),
         async_set_capmode(
             coordinator,
             FEEDER,
             lid_prefs,
             lambda parsed, _prefs: ("1207" if parsed and parsed["speed"] == "Normal" else "1107", {"speed": parsed["speed"] if parsed else "Fast", "delay": 7}),
-            "fail delay",
+            HomeAssistantError("fail delay"),
         ),
     )
     assert coordinator.data[FEEDER]["attributes"]["capmode"] == "1207"
@@ -260,7 +260,7 @@ async def test_concurrent_capmode_updates_serialize_and_rollback(
             FEEDER,
             lid_prefs,
             lambda _parsed, _prefs: ("1310", {"speed": "Slow", "delay": 10}),
-            "fail delay",
+            HomeAssistantError("fail delay"),
         )
     assert coordinator.data[FEEDER]["attributes"]["capmode"] == "1207"
     assert lid_prefs[FEEDER] == {"speed": "Normal", "delay": 7}
@@ -293,7 +293,7 @@ async def test_overlapping_poll_preserves_capmode_write_and_live_rollback(
             FEEDER,
             lid_prefs,
             lambda _parsed, _prefs: ("1207", {"speed": "Normal", "delay": 7}),
-            "fail lid",
+            HomeAssistantError("fail lid"),
         )
     )
     await write_started.wait()
@@ -315,7 +315,7 @@ async def test_overlapping_poll_preserves_capmode_write_and_live_rollback(
             FEEDER,
             lid_prefs,
             lambda _parsed, _prefs: ("1312", {"speed": "Slow", "delay": 12}),
-            "fail lid",
+            HomeAssistantError("fail lid"),
         )
     )
     await write_started.wait()
@@ -351,7 +351,7 @@ async def test_poll_reading_during_a_voice_write_keeps_the_written_value(
     cloud.api.get_device_attributes.side_effect = gated_read
     write_task = asyncio.create_task(
         coordinator.async_write_attribute(
-            FEEDER, "choosevoice", lambda _current: "3", gated_send, "fail voice"
+            FEEDER, "choosevoice", lambda _current: "3", gated_send, HomeAssistantError("fail voice")
         )
     )
     poll_task = asyncio.create_task(poll(hass, coordinator))

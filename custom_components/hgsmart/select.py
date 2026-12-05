@@ -22,6 +22,7 @@ from .const import (
 )
 from .coordinator import HGSmartConfigEntry, HGSmartDataUpdateCoordinator
 from .helpers import (
+    HGSmartError,
     async_set_capmode,
     build_capmode,
     get_device_info,
@@ -87,6 +88,8 @@ async def async_setup_entry(
 class HGSmartMealCallSoundSelect(CoordinatorEntity, SelectEntity):
     """Select default vs custom recording for the meal call sound."""
 
+    _attr_has_entity_name = True
+
     _attr_options = [MEAL_CALL_OPTION_DEFAULT, MEAL_CALL_OPTION_CUSTOM]
 
     def __init__(
@@ -101,7 +104,7 @@ class HGSmartMealCallSoundSelect(CoordinatorEntity, SelectEntity):
         self.api = api
         self.device_id = device_id
         self._attr_unique_id = f"{device_id}_meal_call_sound"
-        self._attr_name = f"{device_info['name']} Meal Call Sound"
+        self._attr_translation_key = "meal_call_sound"
         self._attr_icon = "mdi:bullhorn"
         self._attr_device_info = get_device_info(device_id, device_info)
 
@@ -129,7 +132,7 @@ class HGSmartMealCallSoundSelect(CoordinatorEntity, SelectEntity):
             ATTR_CHOOSEVOICE,
             lambda _current: "1" if custom else "0",
             lambda _value: self.api.set_meal_call_sound_mode(self.device_id, custom),
-            "Failed to set meal call sound on device",
+            HGSmartError("meal_call_sound_failed", "Failed to set meal call sound on device"),
         )
 
         await self.coordinator.async_request_refresh()
@@ -146,6 +149,8 @@ class HGSmartMealCallSoundSelect(CoordinatorEntity, SelectEntity):
 class _HGSmartLidSelectBase(CoordinatorEntity, SelectEntity):
     """Shared optimistic update and preference helper for SF35 lid selects."""
 
+    _attr_has_entity_name = True
+
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(
@@ -155,7 +160,6 @@ class _HGSmartLidSelectBase(CoordinatorEntity, SelectEntity):
         device_info: dict[str, Any],
         lid_prefs: dict[str, dict[str, Any]],
         key: str,
-        name: str,
         icon: str,
     ) -> None:
         """Initialize the lid select."""
@@ -163,7 +167,7 @@ class _HGSmartLidSelectBase(CoordinatorEntity, SelectEntity):
         self._lid_prefs = lid_prefs
         self.device_id = device_id
         self._attr_unique_id = f"{device_id}_{key}"
-        self._attr_name = f"{device_info['name']} {name}"
+        self._attr_translation_key = key
         self._attr_icon = icon
         self._attr_device_info = get_device_info(device_id, device_info)
 
@@ -199,7 +203,7 @@ class HGSmartLidModeSelect(_HGSmartLidSelectBase):
         """Initialize the lid mode select."""
         super().__init__(
             coordinator, device_id, device_info, lid_prefs,
-            "lid_mode", "Lid Mode", "mdi:door",
+            "lid_mode", "mdi:door",
         )
 
     @property
@@ -225,7 +229,11 @@ class HGSmartLidModeSelect(_HGSmartLidSelectBase):
             return build_capmode(True, speed, delay), {"speed": speed, "delay": delay}
 
         await async_set_capmode(
-            self.coordinator, self.device_id, self._lid_prefs, build, "Failed to set lid mode on device"
+            self.coordinator,
+            self.device_id,
+            self._lid_prefs,
+            build,
+            HGSmartError("lid_mode_failed", "Failed to set lid mode on device"),
         )
 
 
@@ -244,7 +252,7 @@ class HGSmartLidCloseSpeedSelect(_HGSmartLidSelectBase):
         """Initialize the lid close speed select."""
         super().__init__(
             coordinator, device_id, device_info, lid_prefs,
-            "lid_close_speed", "Lid Close Speed", "mdi:speedometer",
+            "lid_close_speed", "mdi:speedometer",
         )
 
     @property
@@ -277,12 +285,14 @@ class HGSmartLidCloseSpeedSelect(_HGSmartLidSelectBase):
             self.device_id,
             self._lid_prefs,
             build,
-            "Failed to set lid close speed on device",
+            HGSmartError("lid_speed_failed", "Failed to set lid close speed on device"),
         )
 
 
 class HGSmartMealCallSelect(CoordinatorEntity, SelectEntity):
     """Select meal-call behavior on SF35 (Mute or 1x-3x play count)."""
+
+    _attr_has_entity_name = True
 
     _attr_entity_category = EntityCategory.CONFIG
     _attr_options = list(SF_MEAL_CALL_OPTIONS)
@@ -299,7 +309,7 @@ class HGSmartMealCallSelect(CoordinatorEntity, SelectEntity):
         self.api = api
         self.device_id = device_id
         self._attr_unique_id = f"{device_id}_meal_call"
-        self._attr_name = f"{device_info['name']} Meal Call"
+        self._attr_translation_key = "meal_call"
         self._attr_device_info = get_device_info(device_id, device_info)
 
     @property
@@ -333,7 +343,7 @@ class HGSmartMealCallSelect(CoordinatorEntity, SelectEntity):
             ATTR_CHOOSEVOICE,
             lambda _current: str(SF_MEAL_CALL_OPTIONS.index(option)),
             lambda value: self.api.set_voice_play_count(self.device_id, int(value)),
-            "Failed to update meal call setting on device",
+            HGSmartError("meal_call_failed", "Failed to update meal call setting on device"),
         )
 
     @property

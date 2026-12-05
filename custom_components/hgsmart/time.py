@@ -41,6 +41,8 @@ async def async_setup_entry(
 class HGSmartScheduleTime(CoordinatorEntity, TimeEntity):
     """Time entity for a feeding schedule slot."""
 
+    _attr_has_entity_name = True
+
     def __init__(
         self,
         hass: HomeAssistant,
@@ -57,7 +59,8 @@ class HGSmartScheduleTime(CoordinatorEntity, TimeEntity):
         self.device_id = device_id
         self.slot = slot
         self._attr_unique_id = f"{device_id}_schedule_{slot}_time"
-        self._attr_name = f"{device_info['name']} Schedule {slot + 1} Time"
+        self._attr_translation_key = "schedule_time"
+        self._attr_translation_placeholders = {"slot": str(slot + 1)}
         self._attr_icon = "mdi:clock-outline"
         self._attr_device_info = get_device_info(device_id, device_info)
 

@@ -5,7 +5,6 @@ from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -13,10 +12,11 @@ from .api import HGSmartApiClient
 from .const import ATTR_CHILD
 from .coordinator import HGSmartConfigEntry, HGSmartDataUpdateCoordinator
 from .helpers import (
-    has_weekday_mask,
-    mask_to_local_days,
+    HGSmartError,
     get_device_info,
+    has_weekday_mask,
     is_child_lock_active,
+    mask_to_local_days,
     read_child_lock_raw,
 )
 
@@ -58,6 +58,8 @@ async def async_setup_entry(
 class HGSmartScheduleSwitch(CoordinatorEntity, SwitchEntity):
     """Switch to enable/disable a feeding schedule slot."""
 
+    _attr_has_entity_name = True
+
     def __init__(
         self,
         coordinator: HGSmartDataUpdateCoordinator,
@@ -72,7 +74,8 @@ class HGSmartScheduleSwitch(CoordinatorEntity, SwitchEntity):
         self.device_id = device_id
         self.slot = slot
         self._attr_unique_id = f"{device_id}_schedule_{slot}_enabled"
-        self._attr_name = f"{device_info['name']} Schedule {slot + 1} Enabled"
+        self._attr_translation_key = "schedule_enabled"
+        self._attr_translation_placeholders = {"slot": str(slot + 1)}
         self._attr_icon = "mdi:calendar-clock"
         self._attr_device_info = get_device_info(device_id, device_info)
 
@@ -126,6 +129,8 @@ class HGSmartScheduleSwitch(CoordinatorEntity, SwitchEntity):
 class HGSmartButtonLockoutSwitch(CoordinatorEntity, SwitchEntity):
     """Turn physical button lockout on or off (ctrl ``child`` = 0/1)."""
 
+    _attr_has_entity_name = True
+
     def __init__(
         self,
         coordinator: HGSmartDataUpdateCoordinator,
@@ -138,7 +143,7 @@ class HGSmartButtonLockoutSwitch(CoordinatorEntity, SwitchEntity):
         self.api = api
         self.device_id = device_id
         self._attr_unique_id = f"{device_id}_button_lockout"
-        self._attr_name = f"{device_info['name']} Button Lockout"
+        self._attr_translation_key = "button_lockout"
         self._attr_icon = "mdi:lock"
         self._attr_device_info = get_device_info(device_id, device_info)
 
@@ -176,7 +181,7 @@ class HGSmartButtonLockoutSwitch(CoordinatorEntity, SwitchEntity):
         """Send ``child`` ctrl and refresh coordinator data."""
         device_data = self.coordinator.data.get(self.device_id)
         if not device_data:
-            raise HomeAssistantError("Device data not available")
+            raise HGSmartError("device_data_unavailable", "Device data not available")
 
         new_val = "1" if locked else "0"
         attrs = device_data.setdefault("attributes", {})
@@ -189,7 +194,7 @@ class HGSmartButtonLockoutSwitch(CoordinatorEntity, SwitchEntity):
         try:
             success = await self.api.set_button_lockout(self.device_id, locked)
             if not success:
-                raise HomeAssistantError("Failed to set button lockout on device")
+                raise HGSmartError("button_lockout_failed", "Failed to set button lockout on device")
         except Exception:
             # Restore previous state on failure
             if old_val is None:
